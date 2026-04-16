@@ -1,0 +1,131 @@
+### BME API - HTTP Test File
+### Use REST Client extension in VS Code/Cursor to test these endpoints
+### Install: REST Client (humao.rest-client)
+
+@baseUrl = http://localhost:8000
+@apiUrl = {{baseUrl}}/api
+@token = eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjgwMDAvYXBpL2F1dGgvcmVmcmVzaCIsImlhdCI6MTc2NTgyMzEwMCwiZXhwIjoxNzY1ODI3NDk5LCJuYmYiOjE3NjU4MjM4OTksImp0aSI6InpuODhYVUhOeVEzU0hJaWoiLCJzdWIiOiIzMzUiLCJwcnYiOiIyM2JkNWM4OTQ5ZjYwMGFkYjM5ZTcwMWM0MDA4NzJkYjdhNTk3NmY3In0.IU5S2yrgJgi3VPOwtIOb0D7za007e7UAR6_dh12S1fY
+
+### ============================================
+### PUBLIC ROUTES (No Authentication Required)
+### ============================================
+
+### 1. Test Public Route (No Auth Required)
+GET {{apiUrl}}/test
+Content-Type: application/json
+
+###
+
+### 2. Register New User (Public)
+POST {{apiUrl}}/auth/register
+Content-Type: application/json
+
+{
+    "name": "Test User",
+    "email": "test@example.com",
+    "password": "password123",
+    "password_confirmation": "password123"
+}
+
+###
+
+### 3. Login User (Public) - Copy token from response
+# @name login
+POST {{apiUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "test@example.com",
+    "password": "password123"
+}
+
+###
+
+### ============================================
+### PRIVATE ROUTES (Require JWT Token)
+### ============================================
+
+### 4. Get Authenticated User (Private)
+# After login, copy the token from response and update @token variable above
+# Or manually set: @token = your-token-here
+GET {{apiUrl}}/auth/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+###
+
+### 5. Test Protected Route (Private)
+# This route requires authentication
+GET {{apiUrl}}/protected-test
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+###
+
+### 6. Refresh Token (Private)
+POST {{apiUrl}}/auth/refresh
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+###
+
+### 7. Logout User (Private)
+POST {{apiUrl}}/auth/logout
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+###
+
+### ============================================
+### STEP BY STEP TESTING GUIDE
+### ============================================
+
+### STEP 1: Test Public Route (No Token Needed)
+# Click "Send Request" above the GET /test request
+# Expected: {"message":"API is working","status":"success"}
+
+### STEP 2: Register a User (or Login if exists)
+# Click "Send Request" above the POST /auth/register request
+# Expected: User created with token in response
+
+### STEP 3: Login to Get Token
+# Click "Send Request" above the POST /auth/login request
+# Expected: Response with token field
+# Copy the token value from response
+
+### STEP 4: Update Token Variable
+# Replace @token =  with @token = your-actual-token-here
+# Or manually paste token in Authorization header
+
+### STEP 5: Test Private Route
+# Click "Send Request" above the GET /protected-test request
+# Expected: Success response with user data
+
+### STEP 6: Test Get User Info
+# Click "Send Request" above the GET /auth/me request
+# Expected: Current authenticated user data
+
+### STEP 7: Test Logout
+# Click "Send Request" above the POST /auth/logout request
+# Expected: Success message
+
+### ============================================
+### QUICK TEST (All Steps)
+### ============================================
+
+### Quick Test: Public Route
+GET {{apiUrl}}/test
+
+### Quick Test: Login (Get Token)
+POST {{apiUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "email": "test@example.com",
+    "password": "password123"
+}
+
+### Quick Test: Private Route (After getting token)
+# Update @token variable with token from login response first!
+GET {{apiUrl}}/protected-test
+Authorization: Bearer {{token}}
