@@ -77,6 +77,7 @@ class Product extends Model
         'is_package' => 'boolean',
         'is_demo' => 'boolean',
         'special_offer' => 'boolean',
+        'multiple_images' => 'array',
     ];
 
     protected $appends = [

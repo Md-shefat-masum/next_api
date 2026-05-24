@@ -85,6 +85,7 @@ class CategoryController extends BaseController
                 return Category::where('status', 1)
                     ->where('featured', 1)
                     ->orderBy('serial', 'asc')
+                    ->with('subcategories:id,category_id,name,slug,icon,image,status')
                     ->get()
                     ->map(function ($category) {
                         return [
@@ -94,6 +95,13 @@ class CategoryController extends BaseController
                             'icon' => $category->icon ?? null,
                             'featured' => $category->featured ?? null,
                             'serial' => $category->serial ?? null,
+                            'subcategories' => $category->subcategories->map(function ($subcategory) {
+                                return [
+                                    'id' => $subcategory->id,
+                                    'name' => $subcategory->name,
+                                    'slug' => $subcategory->slug,
+                                ];
+                            })->values() ?? [],
                         ];
                     })->values();
             });
@@ -321,7 +329,7 @@ class CategoryController extends BaseController
                 if ($includeChildren) {
                     $subcategories = Subcategory::where('category_id', $category->id)
                         ->where('status', 1)
-                        ->with(['childCategories' => function($query) {
+                        ->with(['childCategories' => function ($query) {
                             $query->where('status', 1);
                         }])
                         ->get()
@@ -359,11 +367,11 @@ class CategoryController extends BaseController
 
                     // From brands table
                     $brandsFromTable = Brand::where('status', 1)
-                        ->where(function($query) use ($category) {
+                        ->where(function ($query) use ($category) {
                             $query->where('categories', 'like', "%,{$category->id},%")
-                                  ->orWhere('categories', 'like', "{$category->id},%")
-                                  ->orWhere('categories', 'like', "%,{$category->id}")
-                                  ->orWhere('categories', $category->id);
+                                ->orWhere('categories', 'like', "{$category->id},%")
+                                ->orWhere('categories', 'like', "%,{$category->id}")
+                                ->orWhere('categories', $category->id);
                         })
                         ->pluck('id');
                     $brandIds = $brandIds->merge($brandsFromTable);
@@ -482,11 +490,11 @@ class CategoryController extends BaseController
 
                 // Method 2: Get brands from brands table where categories field contains this category ID
                 $brandIdsFromBrandsTable = Brand::where('status', 1)
-                    ->where(function($query) use ($category) {
+                    ->where(function ($query) use ($category) {
                         $query->where('categories', 'like', "%,{$category->id},%")
-                              ->orWhere('categories', 'like', "{$category->id},%")
-                              ->orWhere('categories', 'like', "%,{$category->id}")
-                              ->orWhere('categories', $category->id);
+                            ->orWhere('categories', 'like', "{$category->id},%")
+                            ->orWhere('categories', 'like', "%,{$category->id}")
+                            ->orWhere('categories', $category->id);
                     })
                     ->pluck('id')
                     ->toArray();
@@ -570,11 +578,11 @@ class CategoryController extends BaseController
 
                 // Method 2: Get brands from brands table where subcategories field contains this subcategory ID
                 $brandIdsFromBrandsTable = Brand::where('status', 1)
-                    ->where(function($query) use ($subcategory) {
+                    ->where(function ($query) use ($subcategory) {
                         $query->where('subcategories', 'like', "%,{$subcategory->id},%")
-                              ->orWhere('subcategories', 'like', "{$subcategory->id},%")
-                              ->orWhere('subcategories', 'like', "%,{$subcategory->id}")
-                              ->orWhere('subcategories', $subcategory->id);
+                            ->orWhere('subcategories', 'like', "{$subcategory->id},%")
+                            ->orWhere('subcategories', 'like', "%,{$subcategory->id}")
+                            ->orWhere('subcategories', $subcategory->id);
                     })
                     ->pluck('id')
                     ->toArray();
@@ -697,12 +705,12 @@ class CategoryController extends BaseController
                         'sub_categories' => $subcategories,
                     ];
                 })
-                ->filter(function ($category) {
-                    // Only include categories that have at least one subcategory with brands
-                    // return $category['sub_categories']->count() > 0;
-                    return true;
-                })
-                ->values();
+                    ->filter(function ($category) {
+                        // Only include categories that have at least one subcategory with brands
+                        // return $category['sub_categories']->count() > 0;
+                        return true;
+                    })
+                    ->values();
             });
 
             return $this->success($data, 'Category subcategory brands retrieved successfully');
@@ -712,4 +720,3 @@ class CategoryController extends BaseController
         }
     }
 }
-

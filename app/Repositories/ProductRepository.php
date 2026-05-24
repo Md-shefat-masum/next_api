@@ -341,7 +341,7 @@ class ProductRepository
     }
 
     /**
-     * Get products by category slug
+     * Get products by category ID
      */
     public function getByCategoryId(int $category_id, array $filters = []): LengthAwarePaginator
     {
@@ -356,11 +356,41 @@ class ProductRepository
     }
 
     /**
-     * Get products by subcategory slug
+     * Get products by subcategory ID
      */
     public function getBySubcategoryId(int $subcategory_id, array $filters = []): LengthAwarePaginator
     {
         $subcategory = Subcategory::where('id', $subcategory_id)->where('status', 1)->first();
+
+        if (!$subcategory) {
+            return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20);
+        }
+
+        $filters['subcategory_id'] = $subcategory->id;
+        return $this->getAllWithFilters($filters);
+    }
+
+    /**
+     * Get products by category slug
+     */
+    public function getByCategorySlug(string $categorySlug, array $filters = []): LengthAwarePaginator
+    {
+        $category = Category::where('slug', $categorySlug)->where('status', 1)->first();
+
+        if (!$category) {
+            return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20);
+        }
+
+        $filters['category_id'] = $category->id;
+        return $this->getAllWithFilters($filters);
+    }
+
+    /**
+     * Get products by subcategory slug
+     */
+    public function getBySubcategorySlug(string $subcategorySlug, array $filters = []): LengthAwarePaginator
+    {
+        $subcategory = Subcategory::where('slug', $subcategorySlug)->where('status', 1)->first();
 
         if (!$subcategory) {
             return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20);

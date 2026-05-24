@@ -114,15 +114,88 @@ class ProductService
             // Get review summary (count and average rating)
             $reviewCount = $product->reviews()->where('status', 1)->count();
             $avgRating = $product->reviews()->where('status', 1)->avg('rating');
+            $hasVariants = $product->has_variant == 1;
+            $variantRows = $hasVariants && $variantCombinations->count() > 0
+                ? $variantCombinations->map(function ($variant) use ($product) {
+                    $variantPricing = ProductPricingHelper::getEffectivePrice($product, $variant);
+                    return [
+                        'id' => $variant->id,
+                        'combination_key' => $variant->combination_key,
+                        'variant_values' => $variant->variant_values ?? [],
+                        'stock' => $variant->stock ?? 0,
+                        'pricing' => $variantPricing,
+                        'sku' => $variant->sku,
+                        'barcode' => $variant->barcode,
+                        'image' => $variant->image,
+                        'full_image_url' => $variant->full_image_url,
+                    ];
+                })->values()
+                : collect();
+            $productVariants = [];
+            $variantStocks = [];
+
+            foreach ($variantRows as $variant) {
+                $values = $variant['variant_values'] ?? [];
+                $stockKeyParts = [];
+
+                foreach ($values as $name => $value) {
+                    if (!isset($productVariants[$name])) {
+                        $productVariants[$name] = [];
+                    }
+                    if (!in_array($value, $productVariants[$name], true)) {
+                        $productVariants[$name][] = $value;
+                    }
+                    $stockKeyParts[] = $value;
+                }
+
+                if (!empty($stockKeyParts)) {
+                    $variantStocks[implode('-', $stockKeyParts)] = (int) ($variant['stock'] ?? 0);
+                }
+            }
+
+            $variantValues = collect($productVariants)
+                ->map(function ($values, $name) {
+                    return [$name => array_values($values)];
+                })
+                ->values()
+                ->all();
+            $variantCombinationsForPos = $variantRows->map(function ($variant) {
+                return array_merge(['id' => $variant['id']], $variant['variant_values'] ?? []);
+            })->values();
+            $finalPrice = (float) ($pricing['final_price'] ?? 0);
+            $mainPrice = (float) ($pricing['price'] ?? ($product->price ?? 0));
+            $discountPrice = (float) ($pricing['discount_price'] ?? 0);
+            $discountFixed = $discountPrice > 0 ? max(0, $mainPrice - $discountPrice) : 0;
+            $discountPercent = $discountFixed > 0 && $mainPrice > 0
+                ? round(($discountFixed / $mainPrice) * 100)
+                : 0;
 
             return [
                 'id' => $product->id,
+                'product_id' => $product->id,
                 'slug' => $product->slug,
                 'name' => $product->name,
+                'text' => $product->name . ' - Stock: ' . ($product->stock ?? 0),
+                'title' => $product->name,
                 'code' => $product->code,
                 'sku' => $product->sku,
                 'barcode' => $product->barcode,
+                'has_variants' => $hasVariants,
+                'unit_price' => $finalPrice,
+                'main_price' => $mainPrice,
+                'wholesale_price' => (float) ($product->wholesale_price ?? 0),
+                'retail_price' => (float) ($product->retail_price ?? 0),
+                'mrp_price' => (float) ($product->mrp_price ?? 0),
+                'final_price' => $finalPrice,
+                'discount_price' => $discountPrice,
+                'discount_parcent' => $discountPercent,
+                'discount' => [
+                    'percent' => $discountPercent,
+                    'fixed' => $discountFixed,
+                    'value' => $finalPrice,
+                ],
                 'image' => $product->image,
+                'image_url' => $product->image,
                 'full_image_url' => $product->full_image_url,
                 'multiple_images' => $product->multiple_images,
                 'full_multiple_images_url' => $product->full_multiple_images_url,
@@ -159,23 +232,14 @@ class ProductService
                 'pricing' => $pricing,
                 'stock' => $product->stock ?? 0,
                 'in_stock' => ($product->stock ?? 0) > 0 || ($product->has_variant && $variantCombinations->where('stock', '>', 0)->count() > 0),
-                'has_variant' => $product->has_variant == 1,
+                'has_variant' => $hasVariants,
                 'is_package' => $product->is_package == 1,
                 'special_offer' => ($product->special_offer ?? 0) == 1,
-                'variants' => $product->has_variant && $variantCombinations->count() > 0 ? $variantCombinations->map(function ($variant) use ($product) {
-                    $variantPricing = ProductPricingHelper::getEffectivePrice($product, $variant);
-                    return [
-                        'id' => $variant->id,
-                        'combination_key' => $variant->combination_key,
-                        'variant_values' => $variant->variant_values ?? [],
-                        'stock' => $variant->stock ?? 0,
-                        'pricing' => $variantPricing,
-                        'sku' => $variant->sku,
-                        'barcode' => $variant->barcode,
-                        'image' => $variant->image,
-                        'full_image_url' => $variant->full_image_url,
-                    ];
-                })->values() : null,
+                'variants' => $variantRows->isNotEmpty() ? $variantRows : null,
+                'product_variants' => $productVariants,
+                'product_variant_combinations' => $variantCombinationsForPos,
+                'variant_values' => $variantValues,
+                'variant_stocks' => $variantStocks,
                 'images' => $images->count() > 0 ? $images->map(function ($image) {
                     return [
                         'id' => $image->id,
@@ -360,7 +424,7 @@ class ProductService
     }
 
     /**
-     * Get products by category slug
+     * Get products by category ID
      */
     public function getByCategoryId(int $category_id, array $filters = []): LengthAwarePaginator
     {
@@ -376,7 +440,23 @@ class ProductService
     }
 
     /**
+     * Get products by category slug
+     */
+    public function getByCategorySlug(string $categorySlug, array $filters = []): LengthAwarePaginator
+    {
+        return $this->productRepository->getByCategorySlug($categorySlug, $filters);
+    }
+
+    /**
      * Get products by subcategory slug
+     */
+    public function getBySubcategorySlug(string $subcategorySlug, array $filters = []): LengthAwarePaginator
+    {
+        return $this->productRepository->getBySubcategorySlug($subcategorySlug, $filters);
+    }
+
+    /**
+     * Get products by subcategory ID
      */
     public function getBySubcategoryId(int $subcategory_id, array $filters = []): LengthAwarePaginator
     {

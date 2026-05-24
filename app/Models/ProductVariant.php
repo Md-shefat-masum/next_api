@@ -27,6 +27,8 @@ class ProductVariant extends Model
         'creator',
     ];
 
+
+
     /**
      * Get the product that owns the variant.
      */

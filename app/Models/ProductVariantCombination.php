@@ -30,6 +30,10 @@ class ProductVariantCombination extends Model
         'full_image_url',
     ];
 
+    protected $casts = [
+        'variant_values' => 'array',
+    ];
+
     /**
      * Get the product that owns the combination.
      */
