@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Subcategory;
 use App\Models\ChildCategory;
 use App\Models\Brand;
+use App\Models\CategorySubCategoryBrand;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
@@ -25,13 +26,18 @@ class CategoryController extends BaseController
         try {
             $categories = Cache::remember('all_categories_hierarchy', 300, function () {
                 return Category::where('status', 1)
+                    ->where('show_on_navbar', 1)
+                    ->where('serial', '>', 0)
                     ->with(['subcategories' => function ($query) {
                         $query->where('status', 1)
                             ->with(['childCategories' => function ($query) {
                                 $query->where('status', 1);
+                            }, 'categorySubCategoryBrands' => function ($query) {
+                                $query->where('status', 1)
+                                    ->with('brand');
                             }]);
                     }])
-                    ->orderBy('name', 'asc')
+                    ->orderBy('serial', 'asc')
                     ->get()
                     ->map(function ($category) {
                         return [
@@ -40,7 +46,36 @@ class CategoryController extends BaseController
                             'slug' => $category->slug,
                             'icon' => $category->icon,
                             'image' => $category->image,
+                            
                             'subcategories' => $category->subcategories->map(function ($subcategory) {
+                                $childCategories = $subcategory->childCategories->toBase()->map(function ($childCategory) {
+                                    return [
+                                        'id' => $childCategory->id,
+                                        'category_id' => $childCategory->category_id,
+                                        'subcategory_id' => $childCategory->subcategory_id,
+                                        'name' => $childCategory->name,
+                                        'slug' => $childCategory->slug,
+                                        'icon' => $childCategory->icon,
+                                    ];
+                                });
+
+                                $brandCategories = $subcategory->categorySubCategoryBrands->toBase()
+                                    ->where('category_id', $subcategory->category_id)
+                                    ->filter(function ($csb) {
+                                        return $csb->brand !== null;
+                                    })
+                                    ->map(function ($csb) {
+                                        return [
+                                            'id' => $csb->id,
+                                            'category_id' => $csb->category_id,
+                                            'subcategory_id' => $csb->subcategory_id,
+                                            'brand_id' => $csb->brand_id,
+                                            'name' => $csb->brand->name,
+                                            'slug' => $csb->brand->slug,
+                                            'icon' => $csb->brand->logo,
+                                        ];
+                                    });
+
                                 return [
                                     'id' => $subcategory->id,
                                     'category_id' => $subcategory->category_id,
@@ -48,16 +83,7 @@ class CategoryController extends BaseController
                                     'slug' => $subcategory->slug,
                                     'icon' => $subcategory->icon,
                                     'image' => $subcategory->image,
-                                    'child_categories' => $subcategory->childCategories->map(function ($childCategory) {
-                                        return [
-                                            'id' => $childCategory->id,
-                                            'category_id' => $childCategory->category_id,
-                                            'subcategory_id' => $childCategory->subcategory_id,
-                                            'name' => $childCategory->name,
-                                            'slug' => $childCategory->slug,
-                                            'icon' => $childCategory->icon,
-                                        ];
-                                    })->values(),
+                                    'child_categories' => $childCategories->merge($brandCategories)->values(),
                                 ];
                             })->values(),
                         ];

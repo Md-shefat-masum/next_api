@@ -169,6 +169,7 @@ Route::group(['prefix' => 'pages'], function () {
 // Configuration (Public)
 Route::group(['prefix' => 'config'], function () {
     Route::get('/', 'Api\ConfigController@index');
+    Route::get('/general-infos', 'Api\ConfigController@generalInfos');
     Route::get('/currency', 'Api\ConfigController@currency');
     Route::get('/shipping-zones', 'Api\ConfigController@shippingZones');
     Route::get('/payment-methods', 'Api\ConfigController@paymentMethods');

@@ -62,7 +62,8 @@ class ProductController extends BaseController
 
             $products = $this->productService->getAll($filters);
             // Use api_paginated helper which uses api_success internally
-            return api_paginated($products, 'Products retrieved successfully');
+            return $this->success($products, 'Products retrieved successfully');
+            // return api_paginated($products, 'Products retrieved successfully');
         } catch (\Exception $e) {
             Log::error('Product index error: ' . $e->getMessage() . PHP_EOL . $e->getTraceAsString());
             return $this->error('Failed to retrieve products: ' . $e->getMessage(), 'SERVER_ERROR', null, 500);

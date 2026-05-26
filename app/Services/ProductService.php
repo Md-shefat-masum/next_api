@@ -36,47 +36,6 @@ class ProductService
     protected function formatProductForList($product): array
     {
         return $product->toArray();
-        try {
-            $pricing = ProductPricingHelper::formatPricing($product);
-
-            // Check if variant combinations are loaded
-            $variantCombinations = $product->relationLoaded('variantCombinations')
-                ? $product->variantCombinations
-                : collect();
-
-            return [
-                'id' => $product->id,
-                'slug' => $product->slug,
-                'name' => $product->name,
-                'image' => $product->image,
-                'full_image_url' => $product->full_image_url,
-                'short_description' => $product->short_description,
-                'category' => $product->relationLoaded('category') && $product->category ? [
-                    'id' => $product->category->id,
-                    'name' => $product->category->name,
-                    'slug' => $product->category->slug,
-                ] : null,
-                'brand' => $product->relationLoaded('brand') && $product->brand ? [
-                    'id' => $product->brand->id,
-                    'name' => $product->brand->name,
-                    'slug' => $product->brand->slug,
-                ] : null,
-                'pricing' => $pricing,
-                'stock' => $product->stock ?? 0,
-                'in_stock' => ($product->stock ?? 0) > 0 || ($product->has_variant && $variantCombinations->where('stock', '>', 0)->count() > 0),
-                'special_offer' => ($product->special_offer ?? 0) == 1,
-                'created_at' => $product->created_at?->toISOString(),
-            ];
-        } catch (\Exception $e) {
-            \Log::error('Error formatting product: ' . $e->getMessage());
-            // Return basic product info if formatting fails
-            return [
-                'id' => $product->id,
-                'slug' => $product->slug ?? '',
-                'name' => $product->name ?? '',
-                'image' => $product->image ?? null,
-            ];
-        }
     }
 
     /**

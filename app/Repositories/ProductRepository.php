@@ -28,15 +28,14 @@ class ProductRepository
     public function getAllWithFilters(array $filters = []): LengthAwarePaginator
     {
         // Get per_page from filters or use default
-        $perPage = isset($filters['per_page']) ? min((int)$filters['per_page'], 100) : 20;
+        $perPage = isset($filters['per_page']) ? min((int)$filters['per_page'], 100) : 10;
 
         // Build cache key
         $cacheKey = 'products_list_' . md5(json_encode($filters));
 
         // Try to get from cache (5 minutes TTL)
         return Cache::remember($cacheKey, 300, function () use ($filters, $perPage) {
-            // dd([$filters]);
-            return $this->buildQuery($filters)->paginate($perPage);
+            return $this->buildQuery($filters)->paginate($perPage)->appends($filters);
         });
     }
 
