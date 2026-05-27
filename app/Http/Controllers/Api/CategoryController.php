@@ -46,7 +46,7 @@ class CategoryController extends BaseController
                             'slug' => $category->slug,
                             'icon' => $category->icon,
                             'image' => $category->image,
-                            
+
                             'subcategories' => $category->subcategories->map(function ($subcategory) {
                                 $childCategories = $subcategory->childCategories->toBase()->map(function ($childCategory) {
                                     return [
@@ -111,8 +111,27 @@ class CategoryController extends BaseController
                 return Category::where('status', 1)
                     ->where('featured', 1)
                     ->orderBy('serial', 'asc')
-                    ->with('subcategories:id,category_id,name,slug,icon,image,status')
+                    ->with(['subcategories' => function ($query) {
+                        $query->where('status', 1)
+                            ->select('id', 'category_id', 'name', 'slug', 'icon', 'image')
+                            ->withCount([
+                                'products' => function ($productQuery) {
+                                    $productQuery->where('status', 1);
+                                },
+                            ]);
+                    }])
+                    ->withCount([
+                        'products' => function ($query) {
+                            $query->where('status', 1);
+                        },
+                        'subcategories' => function ($query) {
+                            $query->where('status', 1);
+                        },
+                    ])
                     ->get()
+                    ->filter(function ($category) {
+                        return $category->products_count > 0;
+                    })
                     ->map(function ($category) {
                         return [
                             'id' => $category->id,
@@ -121,13 +140,20 @@ class CategoryController extends BaseController
                             'icon' => $category->icon ?? null,
                             'featured' => $category->featured ?? null,
                             'serial' => $category->serial ?? null,
-                            'subcategories' => $category->subcategories->map(function ($subcategory) {
-                                return [
-                                    'id' => $subcategory->id,
-                                    'name' => $subcategory->name,
-                                    'slug' => $subcategory->slug,
-                                ];
-                            })->values() ?? [],
+                            'products_count' => $category->products_count,
+                            'subcategories_count' => $category->subcategories_count,
+                            'subcategories' => $category->subcategories
+                                ->filter(function ($subcategory) {
+                                    return $subcategory->products_count > 0;
+                                })
+                                ->map(function ($subcategory) {
+                                    return [
+                                        'id' => $subcategory->id,
+                                        'name' => $subcategory->name,
+                                        'slug' => $subcategory->slug,
+                                        'products_count' => $subcategory->products_count,
+                                    ];
+                                })->values(),
                         ];
                     })->values();
             });
