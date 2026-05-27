@@ -269,4 +269,3 @@ if (!function_exists('api_paginated')) {
         return api_success($data->items(), $message, 200, $meta);
     }
 }
-
