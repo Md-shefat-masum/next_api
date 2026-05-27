@@ -24,7 +24,7 @@ class CategoryController extends BaseController
     public function allCategories()
     {
         try {
-            $categories = Cache::remember('all_categories_hierarchy', 300, function () {
+            $categories = Cache::remember('all_categories_hierarchy_v2', 300, function () {
                 return Category::where('status', 1)
                     ->where('show_on_navbar', 1)
                     ->where('serial', '>', 0)
@@ -46,6 +46,10 @@ class CategoryController extends BaseController
                             'slug' => $category->slug,
                             'icon' => $category->icon,
                             'image' => $category->image,
+                            'seo_name' => $category->seo_name ?? null,
+                            'short_description' => $category->short_description ?? null,
+                            'description' => $category->description ?? null,
+                            'banner_image' => $category->banner_image ?? null,
 
                             'subcategories' => $category->subcategories->map(function ($subcategory) {
                                 $childCategories = $subcategory->childCategories->toBase()->map(function ($childCategory) {
@@ -56,6 +60,9 @@ class CategoryController extends BaseController
                                         'name' => $childCategory->name,
                                         'slug' => $childCategory->slug,
                                         'icon' => $childCategory->icon,
+                                        'seo_name' => $childCategory->seo_name ?? null,
+                                        'short_description' => $childCategory->short_description ?? null,
+                                        'description' => $childCategory->description ?? null,
                                     ];
                                 });
 
@@ -73,6 +80,7 @@ class CategoryController extends BaseController
                                             'name' => $csb->brand->name,
                                             'slug' => $csb->brand->slug,
                                             'icon' => $csb->brand->logo,
+                                    'seo_name' => $csb->brand->name,
                                         ];
                                     });
 
@@ -83,6 +91,9 @@ class CategoryController extends BaseController
                                     'slug' => $subcategory->slug,
                                     'icon' => $subcategory->icon,
                                     'image' => $subcategory->image,
+                                    'seo_name' => $subcategory->seo_name ?? null,
+                                    'short_description' => $subcategory->short_description ?? null,
+                                    'description' => $subcategory->description ?? null,
                                     'child_categories' => $childCategories->merge($brandCategories)->values(),
                                 ];
                             })->values(),
@@ -366,7 +377,7 @@ class CategoryController extends BaseController
             $includeChildren = $request->boolean('include_children', true);
             $includeBrands = $request->boolean('include_brands', false);
 
-            $cacheKey = "category_show_{$slug}_" . ($includeChildren ? '1' : '0') . '_' . ($includeBrands ? '1' : '0');
+            $cacheKey = "category_show_v2_{$slug}_" . ($includeChildren ? '1' : '0') . '_' . ($includeBrands ? '1' : '0');
 
             $data = Cache::remember($cacheKey, 300, function () use ($category, $includeChildren, $includeBrands) {
                 $categoryData = [
@@ -375,6 +386,10 @@ class CategoryController extends BaseController
                     'slug' => $category->slug,
                     'icon' => $category->icon,
                     'image' => $category->image,
+                    'seo_name' => $category->seo_name ?? null,
+                    'short_description' => $category->short_description ?? null,
+                    'description' => $category->description ?? null,
+                    'banner_image' => $category->banner_image ?? null,
                 ];
 
                 // Include subcategories and child categories if requested
@@ -385,19 +400,28 @@ class CategoryController extends BaseController
                             $query->where('status', 1);
                         }])
                         ->get()
-                        ->map(function ($subcategory) {
+                        ->map(function ($subcategory) use ($category) {
                             return [
                                 'id' => $subcategory->id,
+                                'category_id' => $category->id,
                                 'name' => $subcategory->name,
                                 'slug' => $subcategory->slug,
                                 'icon' => $subcategory->icon,
                                 'image' => $subcategory->image,
+                                'seo_name' => $subcategory->seo_name ?? null,
+                                'short_description' => $subcategory->short_description ?? null,
+                                'description' => $subcategory->description ?? null,
                                 'child_categories' => $subcategory->childCategories->map(function ($childCategory) {
                                     return [
                                         'id' => $childCategory->id,
+                                        'category_id' => $childCategory->category_id,
+                                        'subcategory_id' => $childCategory->subcategory_id,
                                         'name' => $childCategory->name,
                                         'slug' => $childCategory->slug,
                                         'icon' => $childCategory->icon,
+                                        'seo_name' => $childCategory->seo_name ?? null,
+                                        'short_description' => $childCategory->short_description ?? null,
+                                        'description' => $childCategory->description ?? null,
                                     ];
                                 })->values(),
                             ];

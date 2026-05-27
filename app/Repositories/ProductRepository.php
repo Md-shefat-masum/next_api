@@ -27,8 +27,9 @@ class ProductRepository
      */
     public function getAllWithFilters(array $filters = []): LengthAwarePaginator
     {
+        $filters = $this->normalizeFilters($filters);
         // Get per_page from filters or use default
-        $perPage = isset($filters['per_page']) ? min((int)$filters['per_page'], 100) : 10;
+        $perPage = isset($filters['per_page']) ? min((int)$filters['per_page'], 100) : 40;
 
         // Build cache key
         $cacheKey = 'products_list_' . md5(json_encode($filters));
@@ -44,6 +45,7 @@ class ProductRepository
      */
     protected function buildQuery(array $filters)
     {
+        $filters = $this->normalizeFilters($filters);
         $query = $this->model->newQuery();
 
         // Base filter: only active products
@@ -62,7 +64,9 @@ class ProductRepository
             $query->where('childcategory_id', $filters['childcategory_id']);
         }
 
-        if (isset($filters['brand_id'])) {
+        if (!empty($filters['brands'])) {
+            $query->whereIn('brand_id', $filters['brands']);
+        } elseif (isset($filters['brand_id'])) {
             $query->where('brand_id', $filters['brand_id']);
         }
 
@@ -120,31 +124,59 @@ class ProductRepository
             });
         }
 
-        // Variant filter
-        // if (isset($filters['has_variant'])) {
-        //     $query->where('has_variant', $filters['has_variant'] ? 1 : 0);
-        // }
+        if (!empty($filters['variants'])) {
+            $variantFilters = [];
+            foreach ($filters['variants'] as $variantFilter) {
+                if (strpos($variantFilter, ':') === false) {
+                    continue;
+                }
+                [$variantType, $variantValue] = explode(':', $variantFilter, 2);
+                $variantFilters[$variantType][] = $variantValue;
+            }
 
-        // Stock filter
-        // if (isset($filters['in_stock']) && $filters['in_stock']) {
-        //     $query->where(function($q) {
-        //         $q->where('stock', '>', 0)
-        //           ->orWhereHas('variantCombinations', function($vcQ) {
-        //               $vcQ->where('status', 1)->where('stock', '>', 0);
-        //           });
-        //     });
-        // }
+            foreach ($variantFilters as $variantType => $values) {
+                $query->whereHas('variantCombinations', function ($variantQuery) use ($variantType, $values) {
+                    $variantQuery->where('status', 1)
+                        ->where(function ($valueQuery) use ($variantType, $values) {
+                            $jsonKey = str_replace('"', '\\"', (string) $variantType);
+                            $jsonPath = '$."' . $jsonKey . '"';
+                            foreach ($values as $value) {
+                                $valueQuery->orWhereRaw('JSON_UNQUOTE(JSON_EXTRACT(variant_values, ?)) = ?', [
+                                    $jsonPath,
+                                    $value,
+                                ]);
+                            }
+                        });
+                });
+            }
+        }
+
+        if (isset($filters['has_variant'])) {
+            $query->where('has_variant', $filters['has_variant'] ? 1 : 0);
+        }
+
+        if (!empty($filters['stock_availability'])) {
+            $query->where('availability_status', $filters['stock_availability']);
+        } elseif (isset($filters['in_stock']) && $filters['in_stock']) {
+            $query->where(function($q) {
+                $q->where('stock', '>', 0)
+                  ->orWhereHas('variantCombinations', function($vcQ) {
+                      $vcQ->where('status', 1)->where('stock', '>', 0);
+                  });
+            });
+        }
 
         // Special offer filter
-        // if (isset($filters['special_offer']) && $filters['special_offer']) {
-        //     $query->where('special_offer', 1);
-        // }
+        if (isset($filters['special_offer']) && $filters['special_offer']) {
+            $query->where('special_offer', 1);
+        }
 
         // Search (optimized) - Enhanced to search in multiple fields
         if (isset($filters['search']) && !empty($filters['search'])) {
             $searchTerm = $filters['search'];
             $query->where(function ($q) use ($searchTerm) {
                 $q->where('name', 'like', "%{$searchTerm}%")
+                    ->orWhere('tags', 'like', "%{$searchTerm}%")
                     // ->orWhere('sku', 'like', "%{$searchTerm}%")
                     // ->orWhere('barcode', 'like', "%{$searchTerm}%")
                     // ->orWhere('code', 'like', "%{$searchTerm}%")
@@ -204,6 +236,42 @@ class ProductRepository
         }
 
         return $query;
+    }
+
+    protected function normalizeFilters(array $filters): array
+    {
+        if (isset($filters['limit']) && !isset($filters['per_page'])) {
+            $filters['per_page'] = $filters['limit'];
+        }
+        if (isset($filters['q']) && !isset($filters['search'])) {
+            $filters['search'] = $filters['q'];
+        }
+        if (isset($filters['price_min']) && !isset($filters['min_price'])) {
+            $filters['min_price'] = $filters['price_min'];
+        }
+        if (isset($filters['price_max']) && !isset($filters['max_price'])) {
+            $filters['max_price'] = $filters['price_max'];
+        }
+        if (isset($filters['sort'])) {
+            if ($filters['sort'] === 'price_low_to_high') {
+                $filters['sort_by'] = 'price';
+                $filters['sort_order'] = 'asc';
+            } elseif ($filters['sort'] === 'price_high_to_low') {
+                $filters['sort_by'] = 'price';
+                $filters['sort_order'] = 'desc';
+            }
+        }
+        if (isset($filters['brands']) && !is_array($filters['brands'])) {
+            $filters['brands'] = explode(',', (string) $filters['brands']);
+        }
+        if (isset($filters['variants']) && !is_array($filters['variants'])) {
+            $filters['variants'] = explode(',', (string) $filters['variants']);
+        }
+
+        $filters['brands'] = array_values(array_filter(array_map('intval', $filters['brands'] ?? [])));
+        $filters['variants'] = array_values(array_filter($filters['variants'] ?? [], fn ($value) => $value !== null && $value !== ''));
+
+        return array_filter($filters, fn ($value) => $value !== null && $value !== '');
     }
 
     /**
@@ -432,6 +500,21 @@ class ProductRepository
     }
 
     /**
+     * Get products by brand slug
+     */
+    public function getByBrandSlug(string $brandSlug, array $filters = []): LengthAwarePaginator
+    {
+        $brand = Brand::where('slug', $brandSlug)->where('status', 1)->first();
+
+        if (!$brand) {
+            return new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20);
+        }
+
+        $filters['brand_id'] = $brand->id;
+        return $this->getAllWithFilters($filters);
+    }
+
+    /**
      * Get products by flag slug (collection)
      */
     public function getByFlagSlug(string $flagSlug, array $filters = []): LengthAwarePaginator
@@ -472,20 +555,34 @@ class ProductRepository
      */
     public function getFilterOptions(array $baseFilters = []): array
     {
+        $baseFilters = $this->normalizeFilters($baseFilters);
         $cacheKey = 'product_filter_options_' . md5(json_encode($baseFilters));
 
         return Cache::remember($cacheKey, 600, function () use ($baseFilters) {
-            // Build base query with existing filters (excluding the filter we're getting options for)
+            $priceRangeFilters = $baseFilters;
+            unset($priceRangeFilters['min_price'], $priceRangeFilters['max_price'], $priceRangeFilters['price_min'], $priceRangeFilters['price_max']);
+
+            $brandFilters = $baseFilters;
+            unset($brandFilters['brand_id'], $brandFilters['brands'], $brandFilters['variants']);
+
+            $variantFilters = $baseFilters;
+            unset($variantFilters['variants']);
+
             $baseQuery = $this->buildQuery($baseFilters);
+            $brandBaseQuery = $this->buildQuery($brandFilters);
+            $variantBaseQuery = $this->buildQuery($variantFilters);
 
             // Get price range
-            $priceRange = $this->getPriceRange($baseQuery);
+            $priceRange = $this->getPriceRange($this->buildQuery($priceRangeFilters));
 
             // Get categories with product counts
             $categories = $this->getCategoriesWithCounts($baseQuery);
 
             // Get brands with product counts
-            $brands = $this->getBrandsWithCounts($baseQuery);
+            $brands = $this->getBrandsWithCounts($brandBaseQuery);
+
+            // Get dynamic variant filters
+            $variants = $this->getVariantFiltersWithCounts($variantBaseQuery);
 
             // Get flags/collections with product counts
             $flags = $this->getFlagsWithCounts($baseQuery);
@@ -494,6 +591,7 @@ class ProductRepository
                 'price_range' => $priceRange,
                 'categories' => $categories,
                 'brands' => $brands,
+                'variants' => $variants,
                 'flags' => $flags,
             ];
         });
@@ -519,6 +617,7 @@ class ProductRepository
 
         // Get min and max prices from products without variants
         $productPrices = (clone $query)
+            ->reorder()
             ->selectRaw('MIN(COALESCE(discount_price, price)) as min_price')
             ->selectRaw('MAX(COALESCE(discount_price, price)) as max_price')
             ->first();
@@ -642,6 +741,63 @@ class ProductRepository
             })
             ->values()
             ->toArray();
+    }
+
+    protected function getVariantFiltersWithCounts($baseQuery): array
+    {
+        $productIds = (clone $baseQuery)->pluck('products.id')->toArray();
+        if (empty($productIds)) {
+            return [];
+        }
+
+        $variantCombinations = DB::table('product_variant_combinations')
+            ->whereIn('product_id', $productIds)
+            ->where('status', 1)
+            ->select('product_id', 'variant_values')
+            ->get();
+
+        $variants = [];
+        foreach ($variantCombinations as $combination) {
+            $variantValues = $combination->variant_values;
+            if (is_string($variantValues)) {
+                $variantValues = json_decode($variantValues, true);
+            }
+            if (!is_array($variantValues)) {
+                continue;
+            }
+
+            foreach ($variantValues as $variantType => $variantValue) {
+                if ($variantValue === null || $variantValue === '') {
+                    continue;
+                }
+
+                if (!isset($variants[$variantType])) {
+                    $variants[$variantType] = [];
+                }
+                if (!isset($variants[$variantType][$variantValue])) {
+                    $variants[$variantType][$variantValue] = [
+                        'value' => $variantValue,
+                        'count' => 0,
+                        'product_ids' => [],
+                    ];
+                }
+                if (!in_array($combination->product_id, $variants[$variantType][$variantValue]['product_ids'])) {
+                    $variants[$variantType][$variantValue]['product_ids'][] = $combination->product_id;
+                    $variants[$variantType][$variantValue]['count']++;
+                }
+            }
+        }
+
+        foreach ($variants as $variantType => $values) {
+            ksort($values);
+            $variants[$variantType] = array_values(array_map(function ($item) {
+                unset($item['product_ids']);
+                return $item;
+            }, $values));
+        }
+
+        ksort($variants);
+        return $variants;
     }
 
     /**

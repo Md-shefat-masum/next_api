@@ -516,9 +516,28 @@ class ProductController extends BaseController
         try {
             // Get base filters (excluding the filter we're getting options for)
             $baseFilters = $request->only([
-                'category_id', 'subcategory_id', 'childcategory_id', 'brand_id',
-                'search', 'min_price', 'max_price', 'in_stock', 'special_offer'
+                'category_id', 'subcategory_id', 'childcategory_id', 'brand_id', 'brands', 'variants',
+                'q', 'search', 'price_min', 'price_max', 'min_price', 'max_price',
+                'stock_availability', 'in_stock', 'special_offer'
             ]);
+
+            if ($request->filled('q')) {
+                $baseFilters['search'] = $request->get('q');
+            }
+            if ($request->filled('price_min')) {
+                $baseFilters['min_price'] = $request->get('price_min');
+            }
+            if ($request->filled('price_max')) {
+                $baseFilters['max_price'] = $request->get('price_max');
+            }
+            if ($request->has('brands')) {
+                $brands = $request->query('brands');
+                $baseFilters['brands'] = is_array($brands) ? $brands : explode(',', (string) $brands);
+            }
+            if ($request->has('variants')) {
+                $variants = $request->query('variants');
+                $baseFilters['variants'] = is_array($variants) ? $variants : explode(',', (string) $variants);
+            }
 
             // Remove null values
             $baseFilters = array_filter($baseFilters, function($value) {
@@ -526,7 +545,9 @@ class ProductController extends BaseController
             });
 
             // Convert boolean strings to actual booleans
-            if (isset($baseFilters['in_stock'])) {
+            if (($baseFilters['stock_availability'] ?? null) === 'in_stock') {
+                $baseFilters['in_stock'] = true;
+            } elseif (isset($baseFilters['in_stock'])) {
                 $baseFilters['in_stock'] = filter_var($baseFilters['in_stock'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
             }
             if (isset($baseFilters['special_offer'])) {

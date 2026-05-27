@@ -460,6 +460,14 @@ class ProductService
     }
 
     /**
+     * Get products by brand slug
+     */
+    public function getByBrandSlug(string $brandSlug, array $filters = []): LengthAwarePaginator
+    {
+        return $this->productRepository->getByBrandSlug($brandSlug, $filters);
+    }
+
+    /**
      * Get products by flag slug (collection)
      */
     public function getByFlagSlug(string $flagSlug, array $filters = []): LengthAwarePaginator
