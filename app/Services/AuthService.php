@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Repositories\UserRepository;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Tymon\JWTAuth\Facades\JWTAuth;
 use Tymon\JWTAuth\Exceptions\JWTException;
 
@@ -117,6 +119,49 @@ class AuthService
         } catch (JWTException $e) {
             throw new \Exception('Could not refresh token', 401);
         }
+    }
+
+    /**
+     * Send password-reset link email
+     */
+    public function forgotPassword(array $data): array
+    {
+        $email = trim($data['email'] ?? '');
+        if (!$email) {
+            throw new \Exception('Email is required.', 422);
+        }
+
+        $status = Password::sendResetLink(['email' => $email]);
+
+        if ($status !== Password::RESET_LINK_SENT) {
+            throw new \Exception(__($status), 422);
+        }
+
+        return ['email' => $email];
+    }
+
+    /**
+     * Reset password with token
+     */
+    public function resetPassword(array $data): array
+    {
+        $status = Password::reset(
+            [
+                'email'                 => $data['email'] ?? '',
+                'token'                 => $data['token'] ?? '',
+                'password'              => $data['password'] ?? '',
+                'password_confirmation' => $data['password_confirmation'] ?? '',
+            ],
+            function (User $user, string $password) {
+                $user->forceFill(['password' => Hash::make($password)])->save();
+            }
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            throw new \Exception(__($status), 422);
+        }
+
+        return [];
     }
 
     /**

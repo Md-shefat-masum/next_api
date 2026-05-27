@@ -4,7 +4,6 @@ namespace App\Repositories;
 
 use App\Models\Order;
 use App\Models\OrderDetails;
-use App\Models\OrderProgress;
 use App\Models\Product;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
@@ -28,32 +27,21 @@ class OrderRepository
         $cacheKey = 'user_orders_' . $userId . '_' . md5(json_encode($filters));
 
         return Cache::remember($cacheKey, 300, function () use ($userId, $filters) {
-            $query = $this->model->where('user_id', $userId)
-                ->with([
-                    'orderDetails.product:id,name,slug,image',
-                    'orderDetails.variantCombination:id,variant_values,image',
-                    'progress' => function ($q) {
-                        $q->latest()->limit(5);
-                    }
-                ])
-                ->latest('order_date');
+            $query = $this->model
+                ->where('user_id', $userId)
+                ->with(['orderDetails.product:id,name,slug,image'])
+                ->latest('sale_date');
 
-            // Filter by order status
             if (isset($filters['order_status']) && $filters['order_status'] !== '') {
                 $query->where('order_status', $filters['order_status']);
             }
 
-            // Filter by payment status
             if (isset($filters['payment_status']) && $filters['payment_status'] !== '') {
                 $query->where('payment_status', $filters['payment_status']);
             }
 
-            // Search by order number
             if (isset($filters['search']) && $filters['search']) {
-                $query->where(function ($q) use ($filters) {
-                    $q->where('order_no', 'like', '%' . $filters['search'] . '%')
-                        ->orWhere('invoice_no', 'like', '%' . $filters['search'] . '%');
-                });
+                $query->where('order_code', 'like', '%' . $filters['search'] . '%');
             }
 
             return $query->paginate($filters['per_page'] ?? 20);
@@ -61,21 +49,19 @@ class OrderRepository
     }
 
     /**
-     * Find order by ID and user ID (for ownership check)
+     * Find order by ID and user ID (ownership check)
      */
     public function findByIdAndUserId(int $orderId, int $userId): ?Order
     {
         $cacheKey = 'order_' . $orderId . '_user_' . $userId;
 
         return Cache::remember($cacheKey, 300, function () use ($orderId, $userId) {
-            return $this->model->where('id', $orderId)
+            return $this->model
+                ->where('id', $orderId)
                 ->where('user_id', $userId)
                 ->with([
                     'orderDetails.product:id,name,slug,image',
                     'orderDetails.variantCombination:id,variant_values,image,additional_price',
-                    'progress' => function ($q) {
-                        $q->orderBy('created_at', 'desc');
-                    },
                     'user:id,name,email,phone',
                 ])
                 ->first();
@@ -83,94 +69,125 @@ class OrderRepository
     }
 
     /**
-     * Create a new order
+     * Create a new order in product_orders + product_order_products
      */
     public function create(array $data): Order
     {
         DB::beginTransaction();
-        
+
         try {
-            // Generate order number
-            $orderNo = 'ORD' . time() . rand(100, 999);
-            
-            $orderData = [
-                'order_no' => $orderNo,
-                'user_id' => $data['user_id'],
-                'order_date' => now(),
-                'estimated_dd' => $data['estimated_dd'] ?? now()->addDays(7)->toDateString(),
-                'delivery_method' => $data['delivery_method'] ?? 'home_delivery',
-                'payment_method' => $data['payment_method'] ?? null,
-                'payment_status' => $data['payment_status'] ?? 0,
-                'trx_id' => $data['trx_id'] ?? Str::random(10),
-                'order_status' => 0, // Pending
-                'sub_total' => $data['sub_total'] ?? 0,
-                'coupon_code' => $data['coupon_code'] ?? null,
-                'coupon_price' => $data['coupon_price'] ?? 0,
-                'discount' => $data['discount'] ?? 0,
-                'delivery_fee' => $data['delivery_fee'] ?? 0,
-                'vat' => $data['vat'] ?? 0,
-                'tax' => $data['tax'] ?? 0,
-                'total' => $data['total'] ?? 0,
-                'order_note' => $data['order_note'] ?? null,
-                'slug' => Str::random(10) . time(),
+            $userId   = $data['user_id'];
+            $subTotal = (float) ($data['sub_total'] ?? 0);
+            $discount = (float) ($data['discount'] ?? 0);
+            $deliveryFee = (float) ($data['delivery_fee'] ?? 0);
+            $couponDiscount = (float) ($data['coupon_price'] ?? $data['coupon_discount_amount'] ?? 0);
+            $total    = (float) ($data['total'] ?? max(0, $subTotal + $deliveryFee - $discount - $couponDiscount));
+
+            // Build full address string + JSON
+            $addressParts = array_filter([
+                $data['shipping_address'] ?? null,
+                $data['shipping_city'] ?? null,
+                $data['shipping_postal_code'] ?? null,
+                'Bangladesh',
+            ]);
+            $addressText = implode(', ', $addressParts);
+
+            $addressJson = [
+                'name'        => $data['shipping_name'] ?? null,
+                'phone'       => $data['shipping_phone'] ?? null,
+                'email'       => $data['shipping_email'] ?? null,
+                'address'     => $data['shipping_address'] ?? null,
+                'city'        => $data['shipping_city'] ?? null,
+                'postal_code' => $data['shipping_postal_code'] ?? null,
+                'country'     => 'Bangladesh',
             ];
 
-            // Add shipping info if provided
-            if (isset($data['shipping_name'])) {
-                $orderData['shipping_name'] = $data['shipping_name'];
-                $orderData['shipping_phone'] = $data['shipping_phone'] ?? null;
-                $orderData['shipping_email'] = $data['shipping_email'] ?? null;
-                $orderData['shipping_address'] = $data['shipping_address'] ?? null;
-                $orderData['shipping_city'] = $data['shipping_city'] ?? null;
-                $orderData['shipping_postal_code'] = $data['shipping_postal_code'] ?? null;
-            }
+            $deliveryMethod = $data['delivery_method'] ?? 'home_delivery';
 
-            $order = $this->model->create($orderData);
-
-            // Create order progress
-            OrderProgress::create([
-                'order_id' => $order->id,
-                'status' => 0,
+            $order = $this->model->create([
+                'order_code'             => $this->generateOrderCode(),
+                'order_source'           => 'ecommerce',
+                'user_id'                => $userId,
+                'customer_name'          => $data['shipping_name'] ?? null,
+                'customer_phone'         => $data['shipping_phone'] ?? null,
+                'sale_date'              => now()->toDateString(),
+                'subtotal'               => $subTotal,
+                'discount_amount'        => (int) round($discount),
+                'calculated_discount_amount' => round($discount, 2),
+                'coupon'                 => $data['coupon_code'] ?? null,
+                'coupon_discount_amount' => $couponDiscount,
+                'delivery_fee'           => $deliveryFee,
+                'total'                  => $total,
+                'paid_amount'            => 0,
+                'due_amount'             => $total,
+                'order_status'           => 'pending',
+                'payment_method'         => $data['payment_method'] ?? null,
+                'payment_status'         => 'unpaid',
+                'buying_from'            => $deliveryMethod,
+                'address'                => $addressText,
+                'address_json'           => json_encode($addressJson),
+                'order_note'             => $data['order_note'] ?? null,
+                'other_charges'          => json_encode([
+                    'extra_charge'    => 0,
+                    'delivery_charge' => $deliveryFee,
+                ]),
+                'payments'               => json_encode([
+                    'cash'          => 0,
+                    'bkash'         => 0,
+                    'nogod'         => 0,
+                    'rocket'        => 0,
+                    'bank'          => 0,
+                    'advance_used'  => 0,
+                    'total_paid'    => 0,
+                    'total_due'     => $total,
+                ]),
+                'delivery_info'          => json_encode([
+                    'delivery_method' => $deliveryMethod,
+                    'outlet_id'       => $data['outlet_id'] ?? null,
+                ]),
+                'is_completed'           => 1,
+                'creator'                => $userId,
+                'slug'                   => Str::uuid()->toString(),
+                'status'                 => 'active',
             ]);
 
-            // Create order details and update stock
-            if (isset($data['items']) && is_array($data['items'])) {
+            // Create line items in product_order_products
+            if (!empty($data['items']) && is_array($data['items'])) {
                 foreach ($data['items'] as $item) {
                     $product = Product::find($item['product_id']);
-                    
+
                     if (!$product) {
                         throw new \Exception("Product {$item['product_id']} not found", 404);
                     }
 
-                    // Check stock
-                    $availableStock = $product->stock ?? 0;
-                    if ($availableStock < $item['quantity']) {
-                        throw new \Exception("Insufficient stock for {$product->name}", 400);
-                    }
+                    $qty           = (int) ($item['quantity'] ?? 1);
+                    $productPrice  = (float) ($item['unit_price'] ?? 0);
+                    $discountAmt   = (float) ($item['discount_price'] ?? 0);
+                    $salePrice     = max(0, $productPrice - $discountAmt);
+                    $totalPrice    = round($salePrice * $qty, 2);
 
-                    // Update stock
-                    $product->decrement('stock', $item['quantity']);
-
-                    // Create order detail
                     OrderDetails::create([
-                        'order_id' => $order->id,
-                        'product_id' => $item['product_id'],
-                        'variant_combination_id' => $item['variant_combination_id'] ?? null,
-                        'product_name' => $product->name,
-                        'quantity' => $item['quantity'],
-                        'unit_price' => $item['unit_price'],
-                        'discount_price' => $item['discount_price'] ?? 0,
-                        'total_price' => $item['total_price'],
+                        'product_order_id' => $order->id,
+                        'product_id'       => $item['product_id'],
+                        'variant_id'       => $item['variant_combination_id'] ?? null,
+                        'product_name'     => $product->name,
+                        'qty'              => $qty,
+                        'product_price'    => $productPrice,
+                        'discount_price'   => $discountAmt,
+                        'sale_price'       => $salePrice,
+                        'total_price'      => $totalPrice,
+                        'product_image'    => $product->image ?? null,
+                        'creator'          => $userId,
+                        'slug'             => Str::uuid()->toString(),
+                        'status'           => 'active',
                     ]);
                 }
             }
 
             DB::commit();
+            $this->clearUserOrderCache($userId);
 
-            // Clear cache
-            $this->clearUserOrderCache($data['user_id']);
-
-            return $order->load(['orderDetails.product', 'orderDetails.variantCombination', 'progress']);
+            return $order->load('orderDetails.product');
         } catch (\Exception $e) {
             DB::rollBack();
             throw $e;
@@ -178,39 +195,21 @@ class OrderRepository
     }
 
     /**
-     * Cancel order
+     * Cancel an order
      */
     public function cancel(Order $order): bool
     {
-        // Only allow cancellation if order is pending or processing
-        if (!in_array($order->order_status, [0, 1])) {
+        if (!in_array($order->order_status, ['pending', 'accepted'])) {
             throw new \Exception('Order cannot be cancelled at this stage', 400);
         }
 
         DB::beginTransaction();
-        
-        try {
-            // Restore stock
-            foreach ($order->orderDetails as $detail) {
-                $product = Product::find($detail->product_id);
-                if ($product) {
-                    $product->increment('stock', $detail->quantity);
-                }
-            }
 
-            // Update order status
-            $order->order_status = 5; // Cancelled
+        try {
+            $order->order_status = 'cancelled';
             $order->save();
 
-            // Add progress entry
-            OrderProgress::create([
-                'order_id' => $order->id,
-                'status' => 5,
-            ]);
-
             DB::commit();
-
-            // Clear cache
             $this->clearUserOrderCache($order->user_id);
             Cache::forget('order_' . $order->id . '_user_' . $order->user_id);
 
@@ -222,12 +221,24 @@ class OrderRepository
     }
 
     /**
-     * Clear user order cache
+     * Generate a unique order code (e.g. EC-260527-4821)
      */
+    protected function generateOrderCode(): string
+    {
+        $date = now()->format('ymd');
+        $rand = rand(1000, 9999);
+        $code = 'EC-' . $date . '-' . $rand;
+
+        // Ensure uniqueness
+        while ($this->model->where('order_code', $code)->exists()) {
+            $code = 'EC-' . $date . '-' . rand(1000, 9999);
+        }
+
+        return $code;
+    }
+
     protected function clearUserOrderCache(int $userId): void
     {
-        // Note: Laravel Cache doesn't support wildcard deletion
-        // Cache will expire naturally (300 seconds / 5 minutes)
+        // Cache expires naturally (300s). No wildcard deletion needed.
     }
 }
-

@@ -27,14 +27,19 @@ Route::group(['prefix' => 'products'], function () {
     Route::delete('/{slug}/reviews/{reviewId}', 'Api\ReviewController@destroy'); // Delete own review
 });
 
-// Orders (Private)
+// Orders (Private - login required)
 Route::group(['prefix' => 'orders'], function () {
     Route::get('/', 'Api\OrderController@index');
     Route::get('/{orderId}', 'Api\OrderController@show');
-    Route::post('/', 'Api\OrderController@store');
+    Route::post('/', 'Api\OrderController@store');           // Place order from Next.js cart
     Route::put('/{orderId}/cancel', 'Api\OrderController@cancel');
     Route::get('/{orderId}/tracking', 'Api\OrderController@tracking');
     Route::get('/{orderId}/invoice', 'Api\OrderController@invoice');
+});
+
+// Checkout (Private - login required to place an order)
+Route::group(['prefix' => 'checkout'], function () {
+    Route::post('/place-order', 'Api\OrderController@store'); // Alias for POST /orders
 });
 
 // Account (Private)
@@ -114,5 +119,11 @@ Route::group(['prefix' => 'upload'], function () {
     Route::post('/image', 'Api\UploadController@uploadImage');
     Route::post('/file', 'Api\UploadController@uploadFile');
     Route::delete('/{fileId}', 'Api\UploadController@destroy');
+});
+
+// Payments – Initiate (Private)
+Route::group(['prefix' => 'payments'], function () {
+    Route::post('/bkash/initiate',      'Api\PaymentController@bkashInitiate');
+    Route::post('/sslcommerz/initiate', 'Api\PaymentController@sslcommerzInitiate');
 });
 

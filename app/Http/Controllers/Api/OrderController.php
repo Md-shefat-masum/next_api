@@ -133,11 +133,10 @@ class OrderController extends BaseController
             return $this->created($order, 'Order created successfully');
         } catch (\Exception $e) {
             Log::error('Order store error: ' . $e->getMessage() . PHP_EOL . $e->getTraceAsString());
-            
-            $statusCode = $e->getCode() && $e->getCode() >= 400 && $e->getCode() < 600 
-                ? $e->getCode() 
-                : 500;
-            
+
+            $code = (int) $e->getCode();
+            $statusCode = ($code >= 400 && $code < 600) ? $code : 500;
+
             return $this->error($e->getMessage(), 'ORDER_CREATE_FAILED', null, $statusCode);
         }
     }
@@ -164,11 +163,10 @@ class OrderController extends BaseController
             return $this->success($order, 'Order cancelled successfully');
         } catch (\Exception $e) {
             Log::error('Order cancel error: ' . $e->getMessage() . PHP_EOL . $e->getTraceAsString());
-            
-            $statusCode = $e->getCode() && $e->getCode() >= 400 && $e->getCode() < 600 
-                ? $e->getCode() 
-                : 500;
-            
+
+            $code = (int) $e->getCode();
+            $statusCode = ($code >= 400 && $code < 600) ? $code : 500;
+
             return $this->error($e->getMessage(), 'ORDER_CANCEL_FAILED', null, $statusCode);
         }
     }

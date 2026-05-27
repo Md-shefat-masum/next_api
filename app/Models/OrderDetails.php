@@ -9,49 +9,41 @@ class OrderDetails extends Model
 {
     use HasFactory;
 
+    protected $table = 'product_order_products';
+
     protected $fillable = [
-        'order_id',
+        'product_order_id',     // was: order_id
         'product_id',
-        'variant_combination_id',
+        'variant_id',           // was: variant_combination_id
         'product_name',
-        'quantity',
-        'unit_price',
-        'discount_price',
-        'total_price',
+        'qty',                  // was: quantity
+        'product_price',        // was: unit_price (original/list price)
+        'discount_price',       // calculated discount amount
+        'sale_price',           // actual sold price (product_price - discount_price)
+        'total_price',          // sale_price * qty
+        'product_image',
+        'item_meta',            // JSON extra data
         'creator',
+        'slug',
         'status',
     ];
 
-    /**
-     * Get the order that owns the order detail.
-     */
+    protected $casts = [
+        'item_meta' => 'array',
+    ];
+
     public function order()
     {
-        return $this->belongsTo(Order::class, 'order_id');
+        return $this->belongsTo(Order::class, 'product_order_id');
     }
 
-    /**
-     * Get the product for the order detail.
-     */
     public function product()
     {
         return $this->belongsTo(Product::class, 'product_id');
     }
 
-    /**
-     * Get the variant combination for the order detail.
-     */
     public function variantCombination()
     {
-        return $this->belongsTo(ProductVariantCombination::class, 'variant_combination_id');
-    }
-
-    /**
-     * Get the creator user.
-     */
-    public function creatorUser()
-    {
-        return $this->belongsTo(User::class, 'creator');
+        return $this->belongsTo(ProductVariantCombination::class, 'variant_id');
     }
 }
-

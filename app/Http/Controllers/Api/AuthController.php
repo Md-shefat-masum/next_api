@@ -132,6 +132,49 @@ class AuthController extends BaseController
     }
 
     /**
+     * POST /api/v1/auth/forgot-password
+     *
+     * Send password-reset email/OTP to the user.
+     *
+     * @requestExample { "email": "user@example.com" }
+     */
+    public function forgotPassword(Request $request)
+    {
+        try {
+            $data = $this->authService->forgotPassword($request->only('email'));
+            return $this->success($data, 'Password reset instructions sent to your email.');
+        } catch (\Exception $e) {
+            $statusCode = $e->getCode() >= 400 && $e->getCode() < 600 ? $e->getCode() : 500;
+            return $this->error($e->getMessage(), null, null, $statusCode);
+        }
+    }
+
+    /**
+     * POST /api/v1/auth/reset-password
+     *
+     * Reset password using the token received via email.
+     *
+     * @requestExample {
+     *   "email": "user@example.com",
+     *   "token": "abc123",
+     *   "password": "newpassword",
+     *   "password_confirmation": "newpassword"
+     * }
+     */
+    public function resetPassword(Request $request)
+    {
+        try {
+            $data = $this->authService->resetPassword($request->only(
+                'email', 'token', 'password', 'password_confirmation'
+            ));
+            return $this->success($data, 'Password has been reset successfully.');
+        } catch (\Exception $e) {
+            $statusCode = $e->getCode() >= 400 && $e->getCode() < 600 ? $e->getCode() : 500;
+            return $this->error($e->getMessage(), null, null, $statusCode);
+        }
+    }
+
+    /**
      * Update user profile
      *
      * @requestExample {

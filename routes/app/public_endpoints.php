@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Route;
 Route::group(['prefix' => 'auth'], function () {
     Route::post('/register', 'Api\AuthController@register');
     Route::post('/login', 'Api\AuthController@login');
+    Route::post('/forgot-password', 'Api\AuthController@forgotPassword');
+    Route::post('/reset-password', 'Api\AuthController@resetPassword');
 });
 
 // Products (Public)
@@ -99,14 +101,13 @@ Route::group(['prefix' => 'cart'], function () {
     Route::delete('/remove-coupon', 'Api\CartController@removeCoupon');
 });
 
-// Checkout (Public - guest checkout)
+// Checkout (Public)
 Route::group(['prefix' => 'checkout'], function () {
-    Route::post('/', 'Api\CheckoutController@store');
-    Route::post('/validate', 'Api\CheckoutController@validate');
     Route::get('/shipping-methods', 'Api\CheckoutController@shippingMethods');
     Route::get('/payment-methods', 'Api\CheckoutController@paymentMethods');
     Route::post('/calculate-shipping', 'Api\CheckoutController@calculateShipping');
     Route::post('/calculate-tax', 'Api\CheckoutController@calculateTax');
+    Route::post('/validate-coupon', 'Api\CheckoutController@validateCoupon'); // Validate coupon without server cart
 });
 
 // Reviews (Public - read only)
@@ -174,6 +175,21 @@ Route::group(['prefix' => 'config'], function () {
     Route::get('/shipping-zones', 'Api\ConfigController@shippingZones');
     Route::get('/payment-methods', 'Api\ConfigController@paymentMethods');
     Route::get('/features', 'Api\ConfigController@features');
+});
+
+// Outlets / Pickup Points (Public)
+Route::get('/outlets', 'Api\OutletController@index');
+
+// Payment Callbacks (Public – called by payment gateways)
+Route::group(['prefix' => 'payments'], function () {
+    // bKash callback (GET redirect after payment)
+    Route::get('/bkash/callback', 'Api\PaymentController@bkashCallback');
+
+    // SSLCommerz callbacks (POST from gateway)
+    Route::post('/sslcommerz/success', 'Api\PaymentController@sslcommerzSuccess');
+    Route::post('/sslcommerz/fail',    'Api\PaymentController@sslcommerzFail');
+    Route::post('/sslcommerz/cancel',  'Api\PaymentController@sslcommerzCancel');
+    Route::post('/sslcommerz/ipn',     'Api\PaymentController@sslcommerzIpn');
 });
 
 // Route Resolution (Public)

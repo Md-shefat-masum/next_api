@@ -7,6 +7,7 @@ use App\Http\Requests\Api\Checkout\ValidateCheckoutRequest;
 use App\Http\Requests\Api\Checkout\CalculateShippingRequest;
 use App\Http\Requests\Api\Checkout\CalculateTaxRequest;
 use App\Services\CheckoutService;
+use App\Models\PromoCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -197,6 +198,70 @@ class CheckoutController extends BaseController
             Log::error('Calculate tax error: ' . $e->getMessage() . PHP_EOL . $e->getTraceAsString());
             return $this->error('Failed to calculate tax: ' . $e->getMessage(), 'SERVER_ERROR', null, 500);
         }
+    }
+
+    /**
+     * POST /api/v1/checkout/validate-coupon
+     *
+     * Validate a coupon / promo code and return the discount amount.
+     * Works without a server-side cart – the subtotal is sent from the client.
+     *
+     * @requestExample {
+     *   "code": "BME10",
+     *   "subtotal": 5000
+     * }
+     */
+    public function validateCoupon(Request $request)
+    {
+        $request->validate([
+            'code'     => 'required|string|max:255',
+            'subtotal' => 'required|numeric|min:0',
+        ]);
+
+        $code     = strtoupper(trim($request->input('code')));
+        $subtotal = (float) $request->input('subtotal');
+
+        $promo = PromoCode::where('code', $code)
+            ->where('status', 1)
+            ->first();
+
+        if (!$promo || !$promo->isValid()) {
+            return $this->error('Invalid or expired coupon code.', 'INVALID_COUPON', null, 422);
+        }
+
+        if ($promo->min_purchase && $subtotal < (float) $promo->min_purchase) {
+            return $this->error(
+                'Minimum purchase of ৳' . number_format($promo->min_purchase, 2) . ' required.',
+                'MIN_PURCHASE_NOT_MET',
+                null,
+                422
+            );
+        }
+
+        if ($promo->usage_limit && $promo->used_count >= $promo->usage_limit) {
+            return $this->error('Coupon usage limit reached.', 'USAGE_LIMIT_REACHED', null, 422);
+        }
+
+        $discount = 0;
+        if ($promo->discount_type === 'percent') {
+            $discount = round(($subtotal * $promo->discount) / 100, 2);
+            if ($promo->max_discount) {
+                $discount = min($discount, (float) $promo->max_discount);
+            }
+        } else {
+            $discount = round((float) $promo->discount, 2);
+        }
+
+        $discount = min($discount, $subtotal);
+
+        return $this->success([
+            'code'            => $promo->code,
+            'discount_type'   => $promo->discount_type,
+            'discount_value'  => (float) $promo->discount,
+            'discount_amount' => $discount,
+            'min_purchase'    => $promo->min_purchase ? (float) $promo->min_purchase : null,
+            'max_discount'    => $promo->max_discount ? (float) $promo->max_discount : null,
+        ], 'Coupon applied successfully.');
     }
 }
 

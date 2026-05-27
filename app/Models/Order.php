@@ -4,124 +4,91 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Order extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory;
+
+    protected $table = 'product_orders';
 
     protected $fillable = [
-        'order_no',
-        'invoice_no',
-        'order_from',
+        // Identity
+        'order_code',           // was: order_no
+        'order_source',         // 'ecommerce'
+        'product_website_id',
+        'store_id',
+
+        // Customer
+        'customer_id',
+        'customer_name',        // was: shipping_name (wrong table)
+        'customer_phone',       // was: shipping_phone (wrong table)
         'user_id',
-        'order_date',
-        'invoice_date',
-        'estimated_dd',
-        'delivery_date',
-        'delivery_method',
+
+        // Dates
+        'sale_date',            // was: order_date
+        'shipping_date',
+        'due_date',
+
+        // Financials
+        'subtotal',             // was: sub_total
+        'discount_type',
+        'discount_amount',      // was: discount
+        'calculated_discount_amount',
+        'coupon',               // was: coupon_code
+        'coupon_discount_amount', // was: coupon_price
+        'other_charges',        // JSON: {"extra_charge":0,"delivery_charge":0}
+        'other_charge_amount',
+        'delivery_fee',
+        'total',
+        'payments',             // JSON payment breakdown
+        'paid_amount',
+        'due_amount',
+
+        // Status
+        'order_status',         // enum: 'pending','accepted','processing','invoiced','delivered','canceled','cancelled','returned'
         'payment_method',
         'payment_status',
-        'trx_id',
-        'bank_tran_id',
-        'order_status',
-        'sub_total',
-        'coupon_code',
-        'coupon_price',
-        'discount',
-        'reward_points_used',
-        'delivery_fee',
-        'vat',
-        'tax',
-        'total',
+        'buying_from',          // delivery method identifier
+
+        // Address
+        'address',              // plain text address
+        'address_json',         // JSON full address
+
+        // Notes / meta
         'order_note',
-        'order_remarks',
-        'reference_code',
-        'customer_src_type_id',
-        'outlet_id',
-        'slug',
-        'complete_order',
-        'invoice_generated',
-        'round_off',
-        'shipping_name',
-        'shipping_phone',
-        'shipping_email',
-        'shipping_address',
-        'shipping_city',
-        'shipping_postal_code',
+        'note',
+        'delivery_info',        // JSON delivery details
+        'delivery_status',
+        'is_completed',
+
+        // Housekeeping
         'creator',
+        'slug',
         'status',
     ];
 
     protected $casts = [
-        'order_date' => 'datetime',
-        'invoice_date' => 'datetime',
-        'estimated_dd' => 'date',
-        'delivery_date' => 'datetime',
+        'sale_date'     => 'date',
+        'shipping_date' => 'datetime',
+        'due_date'      => 'date',
+        'other_charges' => 'array',
+        'payments'      => 'array',
+        'address_json'  => 'array',
+        'delivery_info' => 'array',
     ];
 
-    /**
-     * Get the user that owns the order.
-     */
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    /**
-     * Get the shipping info for the order.
-     */
-    public function shippingInfo()
-    {
-        return $this->hasOne(ShippingInfo::class, 'order_id');
-    }
-
-    /**
-     * Get the billing address for the order.
-     */
-    public function billingAddress()
-    {
-        return $this->hasOne(BillingAddress::class, 'order_id');
-    }
-
-    /**
-     * Get the order details.
-     */
     public function orderDetails()
     {
-        return $this->hasMany(OrderDetails::class, 'order_id');
+        return $this->hasMany(OrderDetails::class, 'product_order_id');
     }
 
-    /**
-     * Get the order payments.
-     */
-    public function payments()
-    {
-        return $this->hasMany(OrderPayment::class, 'order_id');
-    }
-
-    /**
-     * Get the order progress.
-     */
-    public function progress()
-    {
-        return $this->hasMany(OrderProgress::class, 'order_id');
-    }
-
-    /**
-     * Get the delivery man for the order.
-     */
-    public function deliveryMan()
-    {
-        return $this->hasOne(OrderDeliveyMan::class, 'order_id');
-    }
-
-    /**
-     * Get the creator user.
-     */
     public function creatorUser()
     {
         return $this->belongsTo(User::class, 'creator');
     }
 }
-

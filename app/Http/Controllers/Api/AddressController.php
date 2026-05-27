@@ -80,10 +80,8 @@ class AddressController extends BaseController
         } catch (\Exception $e) {
             Log::error('Address store error: ' . $e->getMessage() . PHP_EOL . $e->getTraceAsString());
             
-            $statusCode = $e->getCode() && $e->getCode() >= 400 && $e->getCode() < 600 
-                ? $e->getCode() 
-                : 500;
-            
+            $code = (int) $e->getCode();
+            $statusCode = ($code >= 400 && $code < 600) ? $code : 500;
             return $this->error($e->getMessage(), 'ADDRESS_CREATE_FAILED', null, $statusCode);
         }
     }
@@ -150,10 +148,8 @@ class AddressController extends BaseController
         } catch (\Exception $e) {
             Log::error('Address update error: ' . $e->getMessage() . PHP_EOL . $e->getTraceAsString());
             
-            $statusCode = $e->getCode() && $e->getCode() >= 400 && $e->getCode() < 600 
-                ? $e->getCode() 
-                : 500;
-            
+            $code = (int) $e->getCode();
+            $statusCode = ($code >= 400 && $code < 600) ? $code : 500;
             return $this->error($e->getMessage(), 'ADDRESS_UPDATE_FAILED', null, $statusCode);
         }
     }
@@ -181,10 +177,8 @@ class AddressController extends BaseController
         } catch (\Exception $e) {
             Log::error('Address destroy error: ' . $e->getMessage() . PHP_EOL . $e->getTraceAsString());
             
-            $statusCode = $e->getCode() && $e->getCode() >= 400 && $e->getCode() < 600 
-                ? $e->getCode() 
-                : 500;
-            
+            $code = (int) $e->getCode();
+            $statusCode = ($code >= 400 && $code < 600) ? $code : 500;
             return $this->error($e->getMessage(), 'ADDRESS_DELETE_FAILED', null, $statusCode);
         }
     }
@@ -212,10 +206,8 @@ class AddressController extends BaseController
         } catch (\Exception $e) {
             Log::error('Address setDefault error: ' . $e->getMessage() . PHP_EOL . $e->getTraceAsString());
             
-            $statusCode = $e->getCode() && $e->getCode() >= 400 && $e->getCode() < 600 
-                ? $e->getCode() 
-                : 500;
-            
+            $code = (int) $e->getCode();
+            $statusCode = ($code >= 400 && $code < 600) ? $code : 500;
             return $this->error($e->getMessage(), 'ADDRESS_SET_DEFAULT_FAILED', null, $statusCode);
         }
     }
